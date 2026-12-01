@@ -554,9 +554,9 @@ const SZMAP={pp:'PP',p:'P',m:'M',g:'G',gg:'GG',xg:'XG',eg:'XG',xxg:'XXG',egg:'XX
 function kitOf(x){const m=String(x||'').match(/kit[\s_-]*(\d{1,3})/i);const n=m?+m[1]:1;return n>1&&n<=500?n:1}
 function parseItens(t){const out=[];const re=/(?:^|\n|\s)\d{1,2}\s*[.)]\s*(pp|xxg|xgg|exg|egg|gg|xg|eg|p|m|g)\s*-[^\n*]*?\*\s*(\d{1,4})/gi;let m;
  while(m=re.exec(t)){const full0=m[0].replace(/\*\s*\d+$/,'');const kit=kitOf(full0);const full=full0.replace(/kit[\s_-]*\d{1,3}/ig,'-');const segs=norm(full.split('-').slice(1).join('-')).split(/[-_\s]+/).filter(Boolean).flatMap(w=>{const q=w.match(/^(polo|regata|oversized|oversize|over|blusa|moletom|canguru|babylook|baby|camiseta|basica)(.{3,})$/);return q&&colorHex(q[2])?[q[1],q[2]]:[w]});
-  let cor=null;for(let i=segs.length-1;i>=0&&!cor;i--){const w=segs[i];if(w.length>=3&&!/^(logo|polo|over|oversized|oversize|regata|machao|camiseta|moletom|moleton|blusa|canguru|basica|estampa|criarestampa|baby|babylook|look|feminina|bl)$/.test(w)&&colorHex(w))cor=segs.slice(i).join(' ')}
+  let cor=null,ci=segs.length;for(let i=segs.length-1;i>=0&&!cor;i--){const w=segs[i];if(w.length>=3&&!/^(logo|polo|over|oversized|oversize|regata|machao|camiseta|moletom|moleton|blusa|canguru|basica|estampa|criarestampa|baby|babylook|look|feminina|bl)$/.test(w)&&colorHex(w))ci=i,cor=segs.slice(i).filter(x=>!/^(polo|over|oversized|oversize|regata|machao|camiseta|moletom|moleton|blusa|canguru|basica|baby|babylook|look|feminina|bl)$/.test(x)).join(' ')}
   const mo=detectModel(segs);
-  const cw=cor?cor.split(' ').length:0;const est=segs.slice(0,segs.length-cw).filter(w=>!/^(polo|over|oversized|oversize|regata|machao|camiseta|moletom|moleton|blusa|canguru|basica|tshirt|hoodie|baby|babylook|look|feminina|fem|bl)$/.test(w)).join('-')||null;
+  const est=segs.slice(0,ci).filter(w=>!/^(polo|over|oversized|oversize|regata|machao|camiseta|moletom|moleton|blusa|canguru|basica|tshirt|hoodie|baby|babylook|look|feminina|fem|bl)$/.test(w)).join('-')||null;
   out.push({tamanho:SZMAP[m[1].toLowerCase()],quantidade:+m[2],cor,modelo:mo,estampa:est,kit})}return out}
 function detectModel(segs){const j=' '+segs.join(' ')+' ';
  if(/ polo /.test(j)||segs.some(w=>/^polo/.test(w)))return'polo';
@@ -566,8 +566,10 @@ function detectModel(segs){const j=' '+segs.join(' ')+' ';
  return'camiseta'}
 const FEM={preto:'preta',branco:'branca',vermelho:'vermelha',amarelo:'amarela',roxo:'roxa'};
 function canonCor(raw){raw=String(raw||'').trim();if(!raw)return'';let n=norm(raw);n=FEM[n]||n;const e=CORES.find(([c])=>norm(c)===n);return e?e[0]:raw[0].toUpperCase()+raw.slice(1).toLowerCase()}
+const EST_ALIAS={slogo:'logo'};
+function estAlias(e){const k=norm(String(e||'')).replace(/[^a-z0-9]/g,'');return EST_ALIAS[k]||e}
 function groupItens(a){const out=[];if(!Array.isArray(a))return out;for(const it of a){const g=normItens([it]);if(!Object.keys(g).length)continue;const cor=canonCor(it&&typeof it.cor==='string'&&!/^null$/i.test(it.cor)?it.cor:'');
-  const est0=it&&typeof it.estampa==='string'&&!/^null$/i.test(it.estampa)?it.estampa.trim():'';const kit=Math.max(parseInt(it&&it.kit)||1,kitOf(est0));const est=est0.replace(/kit[\s_-]*\d{1,3}/ig,'').replace(/^[-_\s]+|[-_\s]+$/g,'').replace(/[-_]{2,}/g,'-');
+  const est0=it&&typeof it.estampa==='string'&&!/^null$/i.test(it.estampa)?it.estampa.trim():'';const kit=Math.max(parseInt(it&&it.kit)||1,kitOf(est0));const est1=est0.replace(/kit[\s_-]*\d{1,3}/ig,'').replace(/^[-_\s]+|[-_\s]+$/g,'').replace(/[-_]{2,}/g,'-');const est=estAlias(est1);
   const mo=it&&MODELS[it.modelo]?it.modelo:null;let v=out.find(x=>norm(x.cor)===norm(cor)&&norm(x.est)===norm(est)&&x.modelo===mo&&x.kit===kit);if(!v){v={cor,est,grade:{},modelo:mo,kit};out.push(v)}for(const k in g)v.grade[k]=(v.grade[k]||0)+g[k]*kit;}
  return out}
 function normItens(a){const g={};if(!Array.isArray(a))return g;for(const it of a){const k=SZMAP[String(it&&it.tamanho||'').toLowerCase().trim()]||(SIZES.includes(String(it&&it.tamanho||'').toUpperCase().trim())?String(it.tamanho).toUpperCase().trim():null);const q=parseInt(it&&it.quantidade);if(k&&q>0)g[k]=(g[k]||0)+q}return g}
