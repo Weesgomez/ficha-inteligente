@@ -716,7 +716,12 @@ async function allPages(){const pages=[];const V=st.vars,multi=V&&V.length>1,ori
 function donePages(n){toast(n>1?`${n} folhas geradas (uma por cor/estampa) e salvas no histórico.`:'Ficha salva no histórico.',4500)}
 let readyPages=null;const pBtn=$('#aPrint');
 function resetPrintBtn(){readyPages=null;pBtn.textContent='IMPRIMIR';pBtn.style.background='';pBtn.style.boxShadow=''}
-function printNow(n){printed=false;try{window.print()}catch(e){}return new Promise(r=>setTimeout(()=>r(printed),400))}
+/* nome sugerido ao "Salvar como PDF": Cliente - Pedido (o Chrome usa o título da página de cima) */
+function setPrintTitle(){const nm=fname().replace(/\.pdf$/,'');const docs=[document];try{if(window.top&&window.top!==window&&window.top.document)docs.push(window.top.document)}catch(e){}
+ const old=docs.map(d=>d.title);docs.forEach(d=>{try{d.title=nm}catch(e){}});let done=false;
+ const restore=()=>{if(done)return;done=true;docs.forEach((d,i)=>{try{d.title=old[i]}catch(e){}});removeEventListener('afterprint',restore)};
+ addEventListener('afterprint',restore);return restore}
+function printNow(n){printed=false;const restore=setPrintTitle();try{window.print()}catch(e){}return new Promise(r=>setTimeout(()=>{setTimeout(restore,1500);r(printed)},400))}
 document.addEventListener('input',e=>{if(readyPages&&e.target.closest('#form'))resetPrintBtn()});
 document.addEventListener('click',e=>{if(readyPages&&e.target.closest('#form button,#form .chip,#models'))resetPrintBtn()});
 pBtn.addEventListener('click',async()=>{if(drag)return;
