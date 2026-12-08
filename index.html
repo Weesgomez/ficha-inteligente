@@ -738,10 +738,29 @@ $('#aEdit').addEventListener('click',()=>{const f=$('.pend input')||$('.art.need
  $('#form').scrollIntoView({behavior:'smooth',block:'start'});setTimeout(()=>f&&f.focus(),350)});
 
 /* ---------- history ---------- */
-async function histCol(){const k=await caps();if(k.db&&k.uid)return k.db.collection('data/users/'+k.uid);return null}
+/* histórico na nuvem do Blue Jay (mesmo login): aparece em qualquer computador */
+const BJ_URL='https://rvmbsqrmrkhegdophfpu.supabase.co',BJ_KEY='sb_publishable_87-6Lrr7F59aAl1KT_AV2w_WLl6C9of';
+function bjToken(){try{const j=JSON.parse(localStorage.getItem('sb-rvmbsqrmrkhegdophfpu-auth-token')||'null');const s=j&&(j.currentSession||j);
+  if(s&&s.access_token&&(!s.expires_at||s.expires_at*1000>Date.now()+30000))return s.access_token}catch(e){}return null}
+function nuvemCol(){const tk=bjToken();if(!tk)return null;
+ const h=x=>({apikey:BJ_KEY,Authorization:'Bearer '+tk,'Content-Type':'application/json',...(x||{})});
+ const api=async(path,opt)=>{const r=await fetch(BJ_URL+'/rest/v1/'+path,opt);if(!r.ok)throw new Error('nuvem '+r.status);return r};
+ const idDe=d=>String(d).replace(/^ficha_/,'');
+ return {nuvem:true,
+  where:()=>({get:async()=>{const out=[];for(let i=0;i<20;i++){const r=await api(`bj_fichas?select=doc&order=updated_at.desc&offset=${i*200}&limit=200`,{headers:h()});const l=await r.json();out.push(...l);if(l.length<200)break}
+    return {docs:out.map(x=>({data:()=>x.doc}))}}}),
+  doc:d=>({set:async doc=>{await api('bj_fichas?on_conflict=id',{method:'POST',headers:h({Prefer:'resolution=merge-duplicates,return=minimal'}),
+      body:JSON.stringify({id:idDe(d),doc,cliente:doc.cliente||null,pedido:doc.pedido||null,plataforma:doc.plataforma||null,updated_at:new Date(doc.updatedAt||Date.now()).toISOString()})})},
+    delete:async()=>{await api('bj_fichas?id=eq.'+encodeURIComponent(idDe(d)),{method:'DELETE',headers:h()})}})}}
+async function histCol(){const k=await caps();if(k.db&&k.uid)return k.db.collection('data/users/'+k.uid);return nuvemCol()}
+/* fichas que ficaram guardadas só neste computador: manda para a nuvem uma vez */
+async function subirLocais(col){if(!col||!col.nuvem)return;const loc=lsHist();if(!loc.length)return;const resto=[];
+ for(const h of loc){try{await col.doc('ficha_'+h.id).set(h)}catch(e){resto.push(h)}}
+ try{localStorage.setItem('ficha_hist',JSON.stringify(resto))}catch(e){}
+ if(loc.length>resto.length)toast(`${loc.length-resto.length} ficha(s) deste computador foram para a nuvem.`,4500)}
 function lsHist(){try{return JSON.parse(localStorage.getItem('ficha_hist')||'[]')}catch(e){return[]}}
 const RETD=()=>+cfg.ret||30;const expIn=h=>Math.ceil(((h.updatedAt||h.createdAt||0)+RETD()*864e5-Date.now())/864e5);
-async function loadHist(){const col=await histCol();let fromDb=false;if(col){try{const s=await col.where('kind','==','ficha').get();hist=s.docs.map(d=>d.data()).filter(Boolean);fromDb=true}catch(e){}}if(!fromDb)hist=lsHist();hist.sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0));
+async function loadHist(){const col=await histCol();let fromDb=false;if(col){try{await subirLocais(col);window._histNuvem=!!col.nuvem;const s=await col.where('kind','==','ficha').get();hist=s.docs.map(d=>d.data()).filter(Boolean);fromDb=true}catch(e){}}if(!fromDb)hist=lsHist();hist.sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0));
  const old=hist.filter(h=>expIn(h)<=0);if(old.length){hist=hist.filter(h=>expIn(h)>0);if(fromDb){for(const h of old){try{await col.doc('ficha_'+h.id).delete()}catch(e){}}}else{try{localStorage.setItem('ficha_hist',JSON.stringify(hist))}catch(e){}}}}
 let saving=false;
 async function saveHist(canvas,quiet){if(saving)return;saving=true;try{const k=await caps();const now=Date.now();if(!st.id)st.id='f'+now.toString(36)+Math.random().toString(36).slice(2,6);
@@ -772,7 +791,7 @@ function canalOf(p){const n=nrm(p||'');return !n?'ot':/mercado|meli|\bml\b/.test
 let histCanal='';
 function renderHist(){const q=nrm($('#hq').value);const cnt={ml:0,sh:0,lf:0,ot:0};hist.forEach(h=>cnt[canalOf(h.plataforma)]++);
  $('#canalH').innerHTML=`<button type="button" class="cnb${histCanal?'':' on'}" data-hc="">Todos<small>${hist.length}</small></button>`+Object.entries(CANAIS).filter(([k])=>k!=='ot'||cnt.ot).map(([k,v])=>`<button type="button" class="cnb${histCanal===k?' on':''}" data-hc="${k}">${v}<small>${cnt[k]}</small></button>`).join('');
- const l=hist.filter(h=>(!histCanal||canalOf(h.plataforma)===histCanal)&&(!q||nrm(h.pedido).includes(q)||nrm(h.cliente).includes(q)));$('#hInfo').textContent=`${hist.length} ficha(s) guardada(s) · cada ficha é apagada sozinha ${RETD()} dias depois de salva (mude em Padrões).`+(q||histCanal?` · ${l.length} encontrada(s)`:'');
+ const l=hist.filter(h=>(!histCanal||canalOf(h.plataforma)===histCanal)&&(!q||nrm(h.pedido).includes(q)||nrm(h.cliente).includes(q)));$('#hInfo').textContent=`${hist.length} ficha(s) guardada(s)${window._histNuvem?' na nuvem (aparecem em qualquer computador)':' só neste computador — entre no Blue Jay para salvar na nuvem'} · cada ficha é apagada sozinha ${RETD()} dias depois de salva (mude em Padrões).`+(q||histCanal?` · ${l.length} encontrada(s)`:'');
  $('#hl').innerHTML=l.length?l.map(h=>`<div class="hr"><div><span class="tag ${canalOf(h.plataforma)}">${CANAIS[canalOf(h.plataforma)]}</span><b>${esc(h.pedido||'Sem pedido')}</b> — ${esc(h.cliente||'sem cliente')}<div class="m">${esc((MODELS[h.modelo||'polo']||MODELS.polo).nome)} · ${new Date(h.updatedAt).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'})} · ${esc(h.modalidade||'envio não identificado')} · ${h.total||0} peças · ${(h.arts||[]).length} arte(s) · apaga em ${Math.max(1,expIn(h))} dia(s)</div></div>
  <div class="bt"><button class="sm" data-open="${esc(h.id)}">Abrir</button><button class="sm" data-reprint="${esc(h.id)}">Reimprimir</button></div></div>`).join(''):'<p class="hint">Nenhuma ficha salva ainda. As fichas são salvas ao imprimir ou gerar o PDF.</p>'}
 $('#hq').addEventListener('input',renderHist);
